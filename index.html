@@ -21,7 +21,8 @@
   html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:17px/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;overscroll-behavior:none;-webkit-font-smoothing:antialiased}
   button{font:inherit;color:inherit;cursor:pointer}
   .view{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);transition:transform .3s cubic-bezier(.2,.85,.25,1)}
-  .view.off{transform:translateX(100%)}
+  .view.off{transform:translateX(100%);visibility:hidden;transition:transform .3s cubic-bezier(.2,.85,.25,1),visibility 0s .3s}
+  .view.under{visibility:hidden;transition:transform .3s cubic-bezier(.2,.85,.25,1),filter .3s,visibility 0s .3s}
   .view.under{transform:translateX(-25%);filter:brightness(.6)}
   .nav{flex:none;padding:env(safe-area-inset-top) 10px 0;display:flex;align-items:center;justify-content:space-between;min-height:calc(46px + env(safe-area-inset-top));background:rgba(0,0,0,.82);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
   .nav .mid{font-weight:600;font-size:17px;opacity:0;transition:.2s;position:absolute;left:50%;transform:translateX(-50%);bottom:12px;max-width:55vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -184,6 +185,14 @@
   </div>
   <div class="scroll">
     <div class="large">Настройки</div>
+    <div class="sec">Общая папка</div>
+    <div class="group">
+      <div class="row"><span class="grow">Репозиторий</span><input id="cfgRepo" placeholder="ник/knigi" autocapitalize="off" autocorrect="off" spellcheck="false" style="width:58%"></div>
+      <div class="row"><span class="grow">Токен</span><input id="cfgToken" type="password" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false" style="width:58%"></div>
+      <button class="row" id="syncBtn"><span class="grow" style="color:var(--y)">Синхронизировать сейчас</span></button>
+    </div>
+    <div class="hint" id="syncStatus"></div>
+    <div class="hint">Книги хранятся в файле books.json в вашем репозитории на GitHub (ветка data). У всех, кто открывает приложение по этой ссылке, один и тот же список. Чтобы добавлять и менять книги, нужен токен, без него список можно только смотреть.</div>
     <div class="sec">Резервная копия</div>
     <div class="group">
       <button class="row" id="expBtn"><span class="grow">Сохранить копию</span><span class="chev">›</span></button>
@@ -211,10 +220,29 @@
   const NAME = Object.fromEntries(STATUSES);
   const PAGE_ST = ['reading','paused','dropped'];
 
-  const KEY = 'booktracker.v1';
-  let books = [];
+  // ---------- локальное хранилище ----------
+  const KEY = 'booktracker.v1', TKEY = 'booktracker.tombs', CKEY = 'booktracker.sync';
+  let books = [], tombs = [];
   try { books = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(books)); } catch (e) { toast('Не удалось сохранить'); } };
+  try { tombs = JSON.parse(localStorage.getItem(TKEY)) || []; } catch (e) {}
+  // стартовый список: появляется у каждого при первом открытии
+  const SEED = [{"id":"mxkyn3mg903pe","title":"1984","author":"Оруэл","status":"read","rating":9,"page":0,"pages":0,"note":"","addedDate":"2022-03-24","readDate":"2026-12-13","moved":1797112935450},{"id":"mxkyo6ufeej88","title":"Скотский двор","author":"","status":"read","rating":4,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797112986280},{"id":"mxkyolicpfgw8","title":"Портрет Дориана Грея","author":"","status":"read","rating":6,"page":0,"pages":0,"note":"Прочитал сюжет","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113005284},{"id":"mxkyp63zbppmo","title":"Преступление и наказание","author":"","status":"read","rating":7,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113031983},{"id":"mxkypi2xffvfn","title":"Мастер и Маргарита","author":"","status":"read","rating":6,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113047498},{"id":"mxkypszdoif4l","title":"Идиот","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113061625},{"id":"mxkyq673m41rg","title":"Евгений Онегин","author":"","status":"read","rating":6,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113078751},{"id":"mxkyqg03h6m1h","title":"Война все спишет","author":"","status":"read","rating":7,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113091459},{"id":"mxkyqu4nil3av","title":"Психоаналитическая диагностика: понимание структуры личности в клиническом процессе","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113109767},{"id":"mxkyr1x5t18bv","title":"Наркономика","author":"","status":"read","rating":7,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113119865},{"id":"mxkyrar5gf98e","title":"Бледный огонь","author":"","status":"read","rating":7,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113131313},{"id":"mxkyrqrrb5zxp","title":"Человеком в высоком замке","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113152071},{"id":"mxkyry8n21rb2","title":"Мечта́ют ли андро́иды об электроо́вцах?","author":"","status":"read","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113161751},{"id":"mxkys4x35pgiy","title":"Пролета́я над гнездо́м куку́шки","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113170407},{"id":"mxkyseco6j8py","title":"Гамлет","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113182632},{"id":"mxkysivs6k2o6","title":"Ревизор","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113188504},{"id":"mxkysq2lggdvt","title":"Герой нашего времени","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113197821},{"id":"mxkysytdqgxgu","title":"Лолита","author":"","status":"read","rating":7,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113209153},{"id":"mxkyta5jqv99t","title":"Мост","author":"Кафка","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113223847},{"id":"mxkytko1cwy5x","title":"Sapiens. Краткая история человечества","author":"","status":"read","rating":7,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113237474},{"id":"mxkytw7cvfmfv","title":"451 градус по фаренгейту","author":"","status":"read","rating":8,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113252424},{"id":"mxkyua4b22ndk","title":"Самый богатый человек в Вавелоне","author":"","status":"read","rating":8,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113270459},{"id":"mxkyujexcavw3","title":"Четвертая промышленная революция","author":"","status":"read","rating":7,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113282505},{"id":"mxkyusftmhmvb","title":"Технологии четвертой промышленной революции","author":"","status":"read","rating":7,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113294201},{"id":"mxkyv1gdr0mn8","title":"Мертвые души","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113305885},{"id":"mxkyv7z2feli6","title":"Фауст","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113314334},{"id":"mxkyvjfe3j4gd","title":"Инструменты и методы принятия решений","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113329178},{"id":"mxkyvpwvr5nyv","title":"Снежная катастрофа 1992","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113337583},{"id":"mxkyvyu0f8pll","title":"Принципы изменения мирового порядка","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113349144},{"id":"mxkyw79r23cux","title":"Шерлок. Собака Баскервилей","author":"","status":"read","rating":8,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113360079},{"id":"mxkywqmpyvv6i","title":"Шерлок.Этюд в багровых тонах","author":"","status":"read","rating":7,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113385169},{"id":"mxkyx0mh4lkwa","title":"Шерлок. знак четверых","author":"","status":"read","rating":8,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113398121},{"id":"mxkyxb4z7aiz0","title":"Джек Швагер. Технический анализ. Полный курс","author":"","status":"read","rating":7,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113411747},{"id":"mxkyxjtxbnosy","title":"Дон Кихота","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113423013},{"id":"mxkyy4ofa6lc0","title":"Эмоциональный интеллект","author":"Дэниел Гоулман","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113450031},{"id":"mxkyyfycf5qmq","title":"Прокрастинация","author":"Джейн Бурка","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113464644},{"id":"mxkyz97ta6f0p","title":"Думай медленно, решай быстро","author":"Даниель Кинеман","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113502569},{"id":"mxkyzmjlzc9o4","title":"Нет оправданий! Сила самодисциплины","author":"Брайан Трейси","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113519841},{"id":"mxkz000b4aur8","title":"Принцип 80/20","author":"Ричард Кох","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113537291},{"id":"mxkz0g168rlo1","title":"Психологические ловушки денег","author":"Гэри Бельски, Томас Гилович","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113558058},{"id":"mxkz0ub7o88ag","title":"Начни с главного","author":"Гэри Келлер, Джей Папазан","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113576563},{"id":"mxkz174dl25fe","title":"Новая поведенческая экономика","author":"Ричард Талер","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113593166},{"id":"mxkz1lnaftl66","title":"Психология денег","author":"Морган Хаузел","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113611990},{"id":"mxkz1xzsbkuov","title":"Накопительный эффект","author":"Даррен Харди","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113627992},{"id":"mxkz2ez0vva27","title":"Прокрастинация","author":"Джейн Бурка","status":"read","rating":7,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113649996},{"id":"mxkz2ni9axhlk","title":"Монах который продал свое феррари","author":"Робин Шарма","status":"dropped","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113674446},{"id":"mxkz354zd2ntk","title":"Кармический менеджмент","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113683907},{"id":"mxkz3ao02egoa","title":"Алмазная мудрость","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113691072},{"id":"mxkz3hainfj4y","title":"Грокаем алгоритмы","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113699659},{"id":"mxkz3qx11q0mj","title":"Дивный новый мир","author":"","status":"read","rating":7,"page":0,"pages":0,"note":"7.5/10","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113712133},{"id":"mxkz477d3plyj","title":"Тысячеликий герой","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113733242},{"id":"mxkz4ffag02et","title":"Коллекционер","author":"","status":"read","rating":7,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"2026-12-13","moved":1797113743894},{"id":"mxkz4p163boz1","title":"Бесы","author":"","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113756346},{"id":"mxkz4yg2saw0y","title":"Граф","author":"Монте Кристо","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113768546},{"id":"mxkz5daq9w4qp","title":"Превращение","author":"Кафка","status":"want","rating":0,"page":0,"pages":0,"note":"","addedDate":"2026-12-13","readDate":"","moved":1797113787794}];
+  if (localStorage.getItem(KEY) === null) { books = SEED.map(b => ({ ...b, upd: 1 })); try { localStorage.setItem(KEY, JSON.stringify(books)); } catch (e) {} }
+  books.forEach(b => { if (!b.upd) b.upd = b.moved || 1; });
+  const sig = b => JSON.stringify({ ...b, upd: 0 });
+  let snap = new Map(books.map(b => [b.id, sig(b)]));
+  function persist() {
+    try { localStorage.setItem(KEY, JSON.stringify(books)); localStorage.setItem(TKEY, JSON.stringify(tombs)); }
+    catch (e) { toast('Не удалось сохранить'); }
+  }
+  // помечает изменённые книги временем правки, удалённые — «надгробием», и отправляет в общую папку
+  function save() {
+    const now = Date.now(), ids = new Set();
+    for (const b of books) { ids.add(b.id); if (snap.get(b.id) !== sig(b)) { b.upd = now; snap.set(b.id, sig(b)); } }
+    for (const id of [...snap.keys()]) if (!ids.has(id)) { snap.delete(id); tombs = tombs.filter(t => t.id !== id); tombs.push({ id, deleted: true, upd: now }); }
+    tombs = tombs.filter(t => !ids.has(t.id));
+    persist(); schedulePush();
+  }
 
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -414,6 +442,123 @@
     e.target.value = '';
   };
 
+  // ---------- общая папка на GitHub ----------
+  let cfg = {};
+  try { cfg = JSON.parse(localStorage.getItem(CKEY)) || {}; } catch (e) {}
+  if (!cfg.repo) {
+    const h = location.hostname.match(/^([\w-]+)\.github\.io$/i), seg = location.pathname.split('/').filter(Boolean)[0];
+    if (h && seg && !seg.includes('.')) cfg.repo = h[1] + '/' + seg;
+  }
+  const saveCfg = () => { try { localStorage.setItem(CKEY, JSON.stringify(cfg)); } catch (e) {} };
+  const BR = 'data', FILE = 'books.json';
+  const API = () => `https://api.github.com/repos/${cfg.repo}`;
+  const hdr = () => { const h = { Accept: 'application/vnd.github+json' }; if (cfg.token) h.Authorization = 'Bearer ' + cfg.token; return h; };
+  const b64e = s => { const by = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < by.length; i += 0x8000) bin += String.fromCharCode(...by.subarray(i, i + 0x8000)); return btoa(bin); };
+  const b64d = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
+  const errText = s => s === 401 ? 'неверный токен' : s === 403 ? 'нет доступа (проверьте права токена)' : s === 404 ? 'репозиторий не найден' : 'ошибка ' + s;
+
+  async function getRemote() {
+    const r = await fetch(`${API()}/contents/${FILE}?ref=${BR}&t=${Date.now()}`, { headers: hdr(), cache: 'no-store' });
+    if (r.status === 404) {
+      // общей папки ещё нет — берём стартовый books.json, загруженный рядом с приложением
+      const s = await fetch(`${API()}/contents/${FILE}?t=${Date.now()}`, { headers: hdr(), cache: 'no-store' });
+      if (!s.ok) return { data: null, sha: null };
+      return { data: JSON.parse(b64d((await s.json()).content)), sha: null };
+    }
+    if (!r.ok) throw new Error(errText(r.status));
+    const j = await r.json();
+    return { data: JSON.parse(b64d(j.content)), sha: j.sha };
+  }
+  async function ensureBranch() {
+    const r = await fetch(`${API()}/git/ref/heads/${BR}`, { headers: hdr(), cache: 'no-store' });
+    if (r.ok) return;
+    const repo = await fetch(API(), { headers: hdr() });
+    if (!repo.ok) throw new Error(errText(repo.status));
+    const def = (await repo.json()).default_branch || 'main';
+    const m = await fetch(`${API()}/git/ref/heads/${def}`, { headers: hdr() });
+    if (!m.ok) throw new Error(errText(m.status));
+    const sha = (await m.json()).object.sha;
+    const c = await fetch(`${API()}/git/refs`, { method: 'POST', headers: hdr(), body: JSON.stringify({ ref: 'refs/heads/' + BR, sha }) });
+    if (!c.ok && c.status !== 422) throw new Error(c.status === 403 || c.status === 404 ? 'у токена нет права на запись' : errText(c.status));
+  }
+  // объединяет свои и общие данные: по каждой книге побеждает более свежая правка
+  function merge(remote) {
+    if (!remote) return false;
+    const before = JSON.stringify(books), m = new Map();
+    for (const x of [...books, ...tombs, ...(remote.books || []), ...(remote.tombs || [])]) {
+      if (!x || !x.id) continue;
+      const p = m.get(x.id);
+      if (!p || (x.upd || 0) > (p.upd || 0)) m.set(x.id, x);
+    }
+    const all = [...m.values()];
+    books = all.filter(x => !x.deleted); tombs = all.filter(x => x.deleted);
+    snap = new Map(books.map(b => [b.id, sig(b)]));
+    persist();
+    if (cur) cur = books.find(b => b.id === cur.id) || cur;
+    return JSON.stringify(books) !== before;
+  }
+  const needsPush = d => {
+    const rm = new Map([...((d && d.books) || []), ...((d && d.tombs) || [])].map(x => [x.id, x.upd || 0]));
+    return [...books, ...tombs].some(x => !rm.has(x.id) || (x.upd || 0) > rm.get(x.id));
+  };
+  function refreshAll() {
+    refresh();
+    const ae = document.activeElement;
+    if (stack[stack.length - 1] === $('vBook') && cur && !(ae && $('bookBody').contains(ae) && /INPUT|TEXTAREA/.test(ae.tagName))) keep(renderBook);
+  }
+  let lastErr = '';
+  function setSync(kind, msg) {
+    const el = $('syncStatus');
+    if (kind === 'ok') { lastErr = ''; el.textContent = '✓ Синхронизировано в ' + new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) + (cfg.token ? '' : ' · только просмотр'); }
+    else if (kind === 'err') { el.textContent = '⚠︎ ' + msg; if (lastErr !== msg) toast('Синхронизация: ' + msg); lastErr = msg; }
+    else el.textContent = kind;
+  }
+
+  let pushT, busy = false, again = false;
+  function schedulePush() {
+    if (!cfg.repo || !cfg.token) return;
+    clearTimeout(pushT); pushT = setTimeout(pushRemote, 1200); setSync('Сохраняю…');
+  }
+  async function pushRemote() {
+    clearTimeout(pushT); pushT = null;
+    if (!cfg.repo || !cfg.token) return;
+    if (busy) { again = true; return; }
+    busy = true;
+    try {
+      let done = false;
+      for (let i = 0; i < 3 && !done; i++) {
+        let r = await getRemote();
+        if (!r.sha && i === 0) { await ensureBranch(); r = await getRemote(); }
+        const changed = merge(r.data);
+        const body = { message: 'Книги: обновление', branch: BR, content: b64e(JSON.stringify({ app: 'booktracker', version: 1, books, tombs })) };
+        if (r.sha) body.sha = r.sha;
+        const p = await fetch(`${API()}/contents/${FILE}`, { method: 'PUT', headers: hdr(), body: JSON.stringify(body) });
+        if (p.ok) { done = true; if (changed) refreshAll(); setSync('ok'); }
+        else if (p.status !== 409 && p.status !== 422) throw new Error(p.status === 403 || p.status === 404 ? 'у токена нет права на запись' : errText(p.status));
+      }
+      if (!done) throw new Error('не удалось сохранить, попробуйте ещё раз');
+    } catch (e) { setSync('err', e.message === 'Failed to fetch' || e.message === 'Load failed' ? 'нет интернета' : e.message); }
+    busy = false;
+    if (again) { again = false; pushRemote(); }
+  }
+  async function pull(manual) {
+    if (!cfg.repo) { if (manual) setSync('err', 'укажите репозиторий'); return; }
+    try {
+      const r = await getRemote();
+      if (merge(r.data)) refreshAll();
+      if (cfg.token && needsPush(r.data)) pushRemote(); else setSync('ok');
+    } catch (e) { setSync('err', e.message === 'Failed to fetch' || e.message === 'Load failed' ? 'нет интернета' : e.message); }
+  }
+
+  const clean = v => v.trim().replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\.git$|\/+$/g, '');
+  $('cfgRepo').value = cfg.repo || '';
+  $('cfgToken').value = cfg.token || '';
+  $('cfgRepo').onchange = () => { cfg.repo = clean($('cfgRepo').value); $('cfgRepo').value = cfg.repo; saveCfg(); pull(true); };
+  $('cfgToken').onchange = () => { cfg.token = $('cfgToken').value.trim(); saveCfg(); pull(true); };
+  $('syncBtn').onclick = () => { setSync('Синхронизирую…'); pull(true); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (pushT) pushRemote(); } else pull(); });
+  setSync(!cfg.repo ? 'Укажите репозиторий, чтобы включить общую папку.' : !cfg.token ? 'Только просмотр: добавьте токен, чтобы сохранять изменения.' : '');
+
   let tt;
   function toast(msg, undo) {
     const t = $('toast');
@@ -436,6 +581,7 @@
   try { navigator.storage?.persist?.(); } catch (e) {}
 
   renderHome();
+  pull();
 })();
 </script>
 </body>
